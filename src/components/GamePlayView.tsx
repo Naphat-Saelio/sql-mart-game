@@ -19,7 +19,7 @@ import { ShopCanvas2D, type ShopReaction } from './ShopCanvas2D';
 import { SqlWorkspace } from './SqlWorkspace';
 import { Button } from './ui/Button';
 
-const TEST_DURATION_SECONDS = 20 * 60;
+const TEST_DURATION_SECONDS = 60 * 60;
 
 interface GamePlayViewProps {
   student: StudentProfile;

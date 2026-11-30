@@ -180,7 +180,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                   </span>
                 </div>
                 <p className="text-[12px] text-ink-2 leading-relaxed">
-                  จับเวลา 20 นาที ตอบข้อต่อข้อ (แก้ย้อนหลังไม่ได้) พร้อมบันทึกการทุจริต
+                  จับเวลา 1 ชั่วโมง ตอบข้อต่อข้อ (แก้ย้อนหลังไม่ได้) พร้อมบันทึกการทุจริต
                 </p>
               </button>
             </div>
@@ -193,7 +193,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
               <ul className="list-disc pl-4 space-y-1">
                 <li>ทำทีละข้อ เมื่อส่งคำตอบข้อนั้นแล้วจะไม่สามารถย้อนกลับมาแก้ไขได้</li>
                 <li>ห้ามสลับแท็บ เปลี่ยนหน้าต่าง คัดลอก/วาง คลิกขวา หรือเปิด DevTools ระบบจะแจ้งเตือนและบันทึกจำนวนครั้ง</li>
-                <li>เวลาสอบ 20 นาที เมื่อหมดเวลาระบบจะส่งคำตอบให้อัตโนมัติ</li>
+                <li>เวลาสอบ 1 ชั่วโมง (60 นาที) เมื่อหมดเวลาระบบจะส่งคำตอบให้อัตโนมัติ</li>
               </ul>
               {supportsFullscreen && (
                 <label className="flex items-center gap-2 pt-1 font-medium text-ink">
@@ -216,7 +216,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
           )}
 
           <Button type="submit" variant="primary" size="md" className="w-full py-3">
-            {mode === 'test' ? 'เริ่มทำแบบทดสอบ (10 ข้อ · 20 นาที)' : 'เริ่มฝึกปฏิบัติ (10 ข้อ)'}
+            {mode === 'test' ? 'เริ่มทำแบบทดสอบ (10 ข้อ · 1 ชั่วโมง)' : 'เริ่มฝึกปฏิบัติ (10 ข้อ)'}
           </Button>
         </form>
       </div>

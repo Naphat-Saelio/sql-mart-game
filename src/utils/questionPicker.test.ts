@@ -14,5 +14,6 @@ describe('questionPicker', () => {
     expect(formatDuration(0)).toBe('00:00');
     expect(formatDuration(65)).toBe('01:05');
     expect(formatDuration(1200)).toBe('20:00');
+    expect(formatDuration(3600)).toBe('60:00');
   });
 });
