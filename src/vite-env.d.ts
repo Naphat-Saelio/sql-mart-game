@@ -15,6 +15,7 @@ declare module 'sql.js' {
     run(sql: string): Database;
     exec(sql: string): QueryExecResult[];
     prepare(sql: string): Statement;
+    getRowsModified(): number;
     close(): void;
   }
 

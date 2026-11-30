@@ -1,14 +1,15 @@
 import initSqlJs, { type Database, type SqlJsStatic } from 'sql.js';
-import { SHOP_SCHEMA_SQL } from './shopSchema';
+import { CAFE_SCHEMA_SQL } from './shopSchema';
 import type {
   GradeQueryResponse,
   QueryResultTable,
   Question,
   SqlExecutionResponse,
+  SqlQueryKind,
 } from '../types/game';
 
 let sqlModulePromise: Promise<SqlJsStatic> | null = null;
-let dbInstance: Database | null = null;
+let readOnlyDbInstance: Database | null = null;
 
 function getSqlModule(): Promise<SqlJsStatic> {
   if (sqlModulePromise) {
@@ -27,20 +28,27 @@ function getSqlModule(): Promise<SqlJsStatic> {
 }
 
 export async function getShopDatabase(): Promise<Database> {
-  if (dbInstance) {
-    return dbInstance;
+  if (readOnlyDbInstance) {
+    return readOnlyDbInstance;
   }
   const SQL = await getSqlModule();
   const db = new SQL.Database();
-  db.run(SHOP_SCHEMA_SQL);
-  dbInstance = db;
+  db.run(CAFE_SCHEMA_SQL);
+  readOnlyDbInstance = db;
+  return db;
+}
+
+export async function createFreshCafeDatabase(): Promise<Database> {
+  const SQL = await getSqlModule();
+  const db = new SQL.Database();
+  db.run(CAFE_SCHEMA_SQL);
   return db;
 }
 
 export function resetShopDatabaseForTests(): void {
-  if (dbInstance) {
-    dbInstance.close();
-    dbInstance = null;
+  if (readOnlyDbInstance) {
+    readOnlyDbInstance.close();
+    readOnlyDbInstance = null;
   }
 }
 
@@ -54,9 +62,6 @@ export function normalizeSqlInput(sql: string): string {
     .replace(/\u00A0/g, ' ');
 }
 
-/**
- * Strip SQL comments and string literals to safely inspect SQL keywords.
- */
 function stripLiteralsAndComments(sql: string): string {
   return sql
     .replace(/--[^\n]*/g, ' ')
@@ -67,8 +72,6 @@ function stripLiteralsAndComments(sql: string): string {
 
 const FORBIDDEN_KEYWORDS = [
   'INSERT',
-  'UPDATE',
-  'DELETE',
   'DROP',
   'ALTER',
   'CREATE',
@@ -80,7 +83,11 @@ const FORBIDDEN_KEYWORDS = [
   'VACUUM',
 ];
 
-export function validateReadOnlySql(sql: string): { valid: boolean; reason?: string } {
+export function validateAllowedSql(sql: string): {
+  valid: boolean;
+  queryKind?: SqlQueryKind;
+  reason?: string;
+} {
   const trimmed = sql.trim();
   if (!trimmed) {
     return { valid: false, reason: 'กรุณาพิมพ์คำสั่ง SQL ก่อนกดรัน' };
@@ -91,7 +98,6 @@ export function validateReadOnlySql(sql: string): { valid: boolean; reason?: str
     return { valid: false, reason: 'ไม่พบคำสั่ง SQL ที่ใช้งานได้' };
   }
 
-  // Disallow multiple statements separated by semicolons
   const withoutTrailingSemicolon = cleaned.replace(/;+\s*$/, '');
   if (withoutTrailingSemicolon.includes(';')) {
     return {
@@ -105,25 +111,31 @@ export function validateReadOnlySql(sql: string): { valid: boolean; reason?: str
     if (regex.test(withoutTrailingSemicolon)) {
       return {
         valid: false,
-        reason: `เกมนี้เน้นการสืบค้นข้อมูล (Query) ไม่อนุญาตให้ใช้คำสั่ง ${kw}`,
+        reason: `เกมนี้ไม่อนุญาตให้ใช้คำสั่ง ${kw}`,
       };
     }
   }
 
-  if (!/^(SELECT|WITH)\b/i.test(withoutTrailingSemicolon)) {
-    return {
-      valid: false,
-      reason: 'คำสั่งต้องเริ่มต้นด้วย SELECT (หรือ WITH)',
-    };
+  if (/^(SELECT|WITH)\b/i.test(withoutTrailingSemicolon)) {
+    return { valid: true, queryKind: 'SELECT' };
+  }
+  if (/^UPDATE\b/i.test(withoutTrailingSemicolon)) {
+    return { valid: true, queryKind: 'UPDATE' };
+  }
+  if (/^DELETE\b/i.test(withoutTrailingSemicolon)) {
+    return { valid: true, queryKind: 'DELETE' };
   }
 
-  return { valid: true };
+  return {
+    valid: false,
+    reason: 'คำสั่งต้องเริ่มต้นด้วย SELECT, UPDATE หรือ DELETE',
+  };
 }
 
 function translateSqliteError(rawMessage: string): string {
   if (/no such table:\s*(\S+)/i.test(rawMessage)) {
     const match = rawMessage.match(/no such table:\s*(\S+)/i);
-    return `ไม่พบตารางชื่อ "${match?.[1] ?? ''}" กรุณาตรวจสอบชื่อตารางใน Schema ร้านค้า`;
+    return `ไม่พบตารางชื่อ "${match?.[1] ?? ''}" กรุณาตรวจสอบชื่อตาราง (menus หรือ categories)`;
   }
   if (/no such column:\s*(\S+)/i.test(rawMessage)) {
     const match = rawMessage.match(/no such column:\s*(\S+)/i);
@@ -131,48 +143,69 @@ function translateSqliteError(rawMessage: string): string {
   }
   if (/ambiguous column name:\s*(\S+)/i.test(rawMessage)) {
     const match = rawMessage.match(/ambiguous column name:\s*(\S+)/i);
-    return `คอลัมน์ "${match?.[1] ?? ''}" ซ้ำกันในหลายตาราง กรุณาระบุชื่อตารางนำหน้า เช่น products.${match?.[1] ?? ''}`;
+    return `คอลัมน์ "${match?.[1] ?? ''}" ซ้ำกันในหลายตาราง กรุณาระบุชื่อตารางนำหน้า เช่น menus.${match?.[1] ?? ''}`;
   }
   if (/syntax error/i.test(rawMessage)) {
-    return `ไวยากรณ์ SQL ไม่ถูกต้อง (${rawMessage}) — ลองตรวจดูเครื่องหมายลูกน้ำ (,), วงเล็บ, หรือคำสำคัญ`;
+    return `ไวยากรณ์ SQL ไม่ถูกต้อง (${rawMessage}) — ลองตรวจดูเครื่องหมายลูกน้ำ (,), เครื่องหมาย ' ', หรือคำสำคัญ`;
   }
   if (/misuse of aggregate/i.test(rawMessage)) {
-    return 'ใช้ฟังก์ชันสรุปผล (เช่น COUNT, SUM, AVG) ไม่ถูกต้อง อาจต้องใช้ร่วมกับ GROUP BY หรือ HAVING';
+    return 'ใช้ฟังก์ชันสรุปผล (เช่น COUNT, SUM, AVG) ไม่ถูกต้อง อาจต้องใช้ร่วมกับ GROUP BY';
   }
   return `เกิดข้อผิดพลาด SQL: ${rawMessage}`;
 }
 
+function extractResultTable(db: Database, selectSql: string): QueryResultTable {
+  const execResults = db.exec(selectSql);
+  if (execResults.length === 0) {
+    const stmt = db.prepare(selectSql);
+    const columns = stmt.getColumnNames();
+    stmt.free();
+    return { columns, rows: [] };
+  }
+  const first = execResults[0];
+  return {
+    columns: first.columns,
+    rows: first.values as (string | number | null)[][],
+  };
+}
+
 export async function executeSelectQuery(sql: string): Promise<SqlExecutionResponse> {
   const normalizedSql = normalizeSqlInput(sql);
-  const validation = validateReadOnlySql(normalizedSql);
-  if (!validation.valid) {
+  const validation = validateAllowedSql(normalizedSql);
+  if (!validation.valid || !validation.queryKind) {
     return { ok: false, errorMessage: validation.reason };
   }
 
-  try {
-    const db = await getShopDatabase();
-    const execResults = db.exec(normalizedSql);
-    if (execResults.length === 0) {
-      // Query ran cleanly but returned 0 rows; get column names via prepare()
-      const stmt = db.prepare(normalizedSql);
-      const columns = stmt.getColumnNames();
-      stmt.free();
+  if (validation.queryKind === 'SELECT') {
+    try {
+      const db = await getShopDatabase();
+      const result = extractResultTable(db, normalizedSql);
       return {
         ok: true,
-        result: {
-          columns,
-          rows: [],
-        },
+        queryKind: 'SELECT',
+        result,
+      };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      return {
+        ok: false,
+        errorMessage: translateSqliteError(message),
       };
     }
+  }
 
-    const first = execResults[0];
+  // UPDATE or DELETE runs safely on an isolated fresh database snapshot
+  let freshDb: Database | null = null;
+  try {
+    freshDb = await createFreshCafeDatabase();
+    freshDb.run(normalizedSql);
+    const modifiedRows = freshDb.getRowsModified();
+    const afterMenus = extractResultTable(freshDb, 'SELECT * FROM menus ORDER BY menu_id ASC;');
     return {
       ok: true,
-      result: {
-        columns: first.columns,
-        rows: first.values as (string | number | null)[][],
-      },
+      queryKind: validation.queryKind,
+      modifiedRows,
+      result: afterMenus,
     };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -180,13 +213,14 @@ export async function executeSelectQuery(sql: string): Promise<SqlExecutionRespo
       ok: false,
       errorMessage: translateSqliteError(message),
     };
+  } finally {
+    freshDb?.close();
   }
 }
 
 function normalizeCell(val: string | number | null): string {
   if (val === null || val === undefined) return 'NULL';
   if (typeof val === 'number') {
-    // Round floating noise to 4 decimal places for fair AVG comparisons
     return `N:${Number(val.toFixed(4))}`;
   }
   return `S:${String(val)}`;
@@ -223,7 +257,7 @@ function compareResultTables(
       if (studentRows[i] !== expectedRows[i]) {
         return {
           match: false,
-          reason: 'ข้อมูลหรือลำดับการจัดเรียงยังไม่ตรงตามที่โจทย์กำหนด (ตรวจสอบเงื่อนไข WHERE หรือ ORDER BY)',
+          reason: 'ข้อมูลหรือลำดับการจัดเรียงยังไม่ตรงตามที่โจทย์กำหนด (ตรวจสอบ WHERE หรือ ORDER BY)',
         };
       }
     }
@@ -259,6 +293,16 @@ export async function gradeStudentQuery(
     };
   }
 
+  if (studentExec.queryKind !== question.queryKind) {
+    return {
+      ok: true,
+      isCorrect: false,
+      queryKind: studentExec.queryKind,
+      studentResult: studentExec.result,
+      feedback: `ข้อนี้ต้องใช้คำสั่ง ${question.queryKind} แต่คุณเขียนคำสั่ง ${studentExec.queryKind ?? ''}`,
+    };
+  }
+
   if (question.requiredKeywords && question.requiredKeywords.length > 0) {
     const cleanedSql = stripLiteralsAndComments(normalizedStudentSql);
     for (const kw of question.requiredKeywords) {
@@ -268,8 +312,10 @@ export async function gradeStudentQuery(
         return {
           ok: true,
           isCorrect: false,
+          queryKind: studentExec.queryKind,
+          modifiedRows: studentExec.modifiedRows,
           studentResult: studentExec.result,
-          feedback: `ผลลัพธ์รันผ่าน แต่โจทย์ข้อนี้ต้องการให้ฝึกใช้คำสั่ง "${kw}" ด้วย`,
+          feedback: `คำสั่งรันผ่าน แต่โจทย์ข้อนี้ต้องการให้ฝึกใช้ "${kw}" ด้วย`,
         };
       }
     }
@@ -285,6 +331,39 @@ export async function gradeStudentQuery(
     };
   }
 
+  if (question.queryKind === 'UPDATE' || question.queryKind === 'DELETE') {
+    const comparison = compareResultTables(studentExec.result, expectedExec.result, true);
+    if (!comparison.match) {
+      const modified = studentExec.modifiedRows ?? 0;
+      const expectedModified = expectedExec.modifiedRows ?? 0;
+      const feedback =
+        modified > expectedModified && modified >= 10
+          ? `ระวัง! คำสั่งของคุณส่งผลกระทบมากถึง ${modified} แถว (อาจลืมใส่เงื่อนไข WHERE หรือใส่เงื่อนไขกว้างเกินไป)`
+          : modified !== expectedModified
+          ? `จำนวนแถวที่ถูก${question.queryKind === 'UPDATE' ? 'แก้ไข' : 'ลบ'}ยังไม่ตรง (เปลี่ยนไป ${modified} แถว แต่โจทย์ต้องการ ${expectedModified} แถว)`
+          : 'ค่าที่อัปเดตหรือแถวที่แก้ไขยังไม่ตรงตามโจทย์ กรุณาตรวจสอบเงื่อนไขและค่าใหม่อีกครั้ง';
+      return {
+        ok: true,
+        isCorrect: false,
+        queryKind: studentExec.queryKind,
+        modifiedRows: modified,
+        studentResult: studentExec.result,
+        expectedResult: expectedExec.result,
+        feedback,
+      };
+    }
+
+    return {
+      ok: true,
+      isCorrect: true,
+      queryKind: studentExec.queryKind,
+      modifiedRows: studentExec.modifiedRows,
+      studentResult: studentExec.result,
+      expectedResult: expectedExec.result,
+      feedback: `ยอดเยี่ยม! ${question.queryKind === 'UPDATE' ? 'อัปเดต' : 'ลบ'}ข้อมูลถูกต้อง (${studentExec.modifiedRows ?? 0} แถว)`,
+    };
+  }
+
   const comparison = compareResultTables(
     studentExec.result,
     expectedExec.result,
@@ -295,6 +374,7 @@ export async function gradeStudentQuery(
     return {
       ok: true,
       isCorrect: false,
+      queryKind: 'SELECT',
       studentResult: studentExec.result,
       expectedResult: expectedExec.result,
       feedback: comparison.reason ?? 'คำตอบยังไม่ถูกต้อง',
@@ -304,8 +384,9 @@ export async function gradeStudentQuery(
   return {
     ok: true,
     isCorrect: true,
+    queryKind: 'SELECT',
     studentResult: studentExec.result,
     expectedResult: expectedExec.result,
-    feedback: 'ยอดเยี่ยม! คำสั่ง SQL ถูกต้อง ข้อมูลตรงตามความต้องการของร้านค้า',
+    feedback: 'ยอดเยี่ยม! คำสั่ง SQL ถูกต้อง ข้อมูลตรงตามความต้องการของร้านคาเฟ่',
   };
 }

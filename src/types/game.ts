@@ -1,12 +1,17 @@
 export type GameMode = 'practice' | 'test';
 
+export type QuestionPhase = 1 | 2 | 3;
+
+export type PracticePhaseFilter = 'ALL' | QuestionPhase;
+
+export type SqlQueryKind = 'SELECT' | 'UPDATE' | 'DELETE';
+
 export type QuestionTopic =
-  | 'SELECT'
-  | 'WHERE'
+  | 'SELECT_WHERE'
   | 'ORDER_LIMIT'
-  | 'AGGREGATE'
-  | 'GROUP_BY'
-  | 'JOIN';
+  | 'LOGIC_OP'
+  | 'UPDATE_DELETE'
+  | 'AGGREGATE_JOIN';
 
 export type QuestionDifficulty = 'easy' | 'medium' | 'hard';
 
@@ -14,6 +19,8 @@ export type NpcAvatarType = 'customer_girl' | 'customer_boy' | 'cashier' | 'supp
 
 export interface Question {
   id: number;
+  phase: QuestionPhase;
+  queryKind: SqlQueryKind;
   topic: QuestionTopic;
   difficulty: QuestionDifficulty;
   npcName: string;
@@ -58,6 +65,7 @@ export interface CheatSummary {
 
 export interface QuestionAttemptResult {
   questionId: number;
+  phase?: QuestionPhase;
   topic: QuestionTopic;
   submittedSql: string;
   isCorrect: boolean;
@@ -83,6 +91,8 @@ export interface QueryResultTable {
 
 export interface SqlExecutionResponse {
   ok: boolean;
+  queryKind?: SqlQueryKind;
+  modifiedRows?: number;
   result?: QueryResultTable;
   errorMessage?: string;
 }
@@ -90,6 +100,8 @@ export interface SqlExecutionResponse {
 export interface GradeQueryResponse {
   ok: boolean;
   isCorrect: boolean;
+  queryKind?: SqlQueryKind;
+  modifiedRows?: number;
   studentResult?: QueryResultTable;
   expectedResult?: QueryResultTable;
   feedback: string;

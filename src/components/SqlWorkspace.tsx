@@ -1,6 +1,6 @@
 import React, { useRef } from 'react';
 import { CheckCircle2, Eye, Lightbulb, Play, RotateCcw, Send, XCircle } from 'lucide-react';
-import type { GameMode, QueryResultTable } from '../types/game';
+import type { GameMode, QueryResultTable, SqlQueryKind } from '../types/game';
 import { Button } from './ui/Button';
 import { RecordsTable, type RecordsColumn } from './ui/RecordsTable';
 
@@ -9,22 +9,25 @@ const SQL_QUICK_CHIPS = [
   '*',
   'FROM',
   'WHERE',
+  'LIKE',
   'AND',
   'OR',
+  'BETWEEN',
+  'IN',
   'ORDER BY',
+  'ASC',
   'DESC',
   'LIMIT',
+  'UPDATE',
+  'SET',
+  'DELETE',
   'COUNT(*)',
-  'SUM()',
-  'AVG()',
   'GROUP BY',
-  'HAVING',
-  'JOIN',
+  'INNER JOIN',
   'ON',
   "'",
   '=',
-  '<',
-  '>',
+  '<=',
   '%',
   ';',
 ];
@@ -39,6 +42,7 @@ interface SqlWorkspaceProps {
   canGoNextPractice?: boolean;
   isSubmitting: boolean;
   resultTable?: QueryResultTable;
+  previewMeta?: { queryKind?: SqlQueryKind; modifiedRows?: number } | null;
   errorMessage?: string;
   feedback?: { isCorrect: boolean; message: string } | null;
   hintText: string;
@@ -61,6 +65,7 @@ export const SqlWorkspace: React.FC<SqlWorkspaceProps> = ({
   canGoNextPractice,
   isSubmitting,
   resultTable,
+  previewMeta,
   errorMessage,
   feedback,
   hintText,
@@ -118,7 +123,6 @@ export const SqlWorkspace: React.FC<SqlWorkspaceProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Light SQL Code Editor Surface (Beautiful UI CodeBlock style) */}
       <div className="rounded-[12px] bg-surface shadow-card overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-inset border-b border-line">
           <span className="text-[13px] font-semibold text-ink">คำสั่ง SQL</span>
@@ -127,7 +131,7 @@ export const SqlWorkspace: React.FC<SqlWorkspaceProps> = ({
           </span>
         </div>
 
-        {/* Minimal Quick Insert Chips */}
+        {/* Quick Insert Chips */}
         <div className="flex flex-wrap gap-1 px-3 py-2 border-b border-line-soft bg-surface">
           {SQL_QUICK_CHIPS.map((chip) => (
             <button
@@ -152,12 +156,11 @@ export const SqlWorkspace: React.FC<SqlWorkspaceProps> = ({
             autoCorrect="off"
             autoCapitalize="none"
             autoComplete="off"
-            placeholder="SELECT * FROM products;"
+            placeholder="SELECT * FROM menus;"
             className="sql-editor w-full resize-y rounded-[8px] border border-line bg-field p-3 text-[16px] sm:text-[13px] leading-relaxed text-ink placeholder:text-ink-3 shadow-inset-field focus:border-accent focus:bg-surface"
           />
         </div>
 
-        {/* Footer Controls */}
         <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 bg-inset border-t border-line">
           <div className="flex flex-wrap items-center gap-1.5">
             <Button variant="secondary" size="sm" onClick={onRunPreview} disabled={isSubmitting}>
@@ -185,12 +188,7 @@ export const SqlWorkspace: React.FC<SqlWorkspaceProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={onSubmitAnswer}
-              disabled={isSubmitting}
-            >
+            <Button variant="primary" size="sm" onClick={onSubmitAnswer} disabled={isSubmitting}>
               <Send className="h-3.5 w-3.5" />
               <span>
                 {mode === 'practice'
@@ -210,7 +208,6 @@ export const SqlWorkspace: React.FC<SqlWorkspaceProps> = ({
         </div>
       </div>
 
-      {/* Practice Hint */}
       {mode === 'practice' && showHint && (
         <div className="rounded-[10px] bg-orange-tint border border-line px-4 py-3 text-[13px] text-ink">
           <p className="font-semibold mb-0.5">คำใบ้</p>
@@ -218,7 +215,6 @@ export const SqlWorkspace: React.FC<SqlWorkspaceProps> = ({
         </div>
       )}
 
-      {/* Practice Solution */}
       {mode === 'practice' && showSolution && (
         <div className="rounded-[10px] bg-surface shadow-card p-4 space-y-2.5 text-[13px]">
           <div className="flex items-center justify-between">
@@ -234,7 +230,6 @@ export const SqlWorkspace: React.FC<SqlWorkspaceProps> = ({
         </div>
       )}
 
-      {/* Feedback Banner */}
       {feedback && (
         <div
           className={`flex items-start gap-2.5 rounded-[10px] border px-4 py-3 text-[13px] font-medium ${
@@ -252,7 +247,6 @@ export const SqlWorkspace: React.FC<SqlWorkspaceProps> = ({
         </div>
       )}
 
-      {/* SQL Error Box */}
       {errorMessage && !feedback && (
         <div className="flex items-start gap-2.5 rounded-[10px] border border-red/25 bg-red-tint px-4 py-3 text-[13px] text-ink">
           <XCircle className="h-4.5 w-4.5 text-red shrink-0 mt-0.5" />
@@ -260,11 +254,16 @@ export const SqlWorkspace: React.FC<SqlWorkspaceProps> = ({
         </div>
       )}
 
-      {/* Query Output Table (Beautiful UI RecordsTable) */}
       {resultTable && (
         <div className="rounded-[12px] bg-surface shadow-card overflow-hidden">
           <div className="flex items-center justify-between px-4 py-2 bg-inset border-b border-line">
-            <span className="text-[12.5px] font-semibold text-ink">ผลลัพธ์จากฐานข้อมูล</span>
+            <span className="text-[12.5px] font-semibold text-ink">
+              {previewMeta?.queryKind === 'UPDATE'
+                ? `ตาราง menus หลังอัปเดต (แก้ไข ${previewMeta.modifiedRows ?? 0} แถว)`
+                : previewMeta?.queryKind === 'DELETE'
+                ? `ตาราง menus หลังลบข้อมูล (ลบออก ${previewMeta.modifiedRows ?? 0} แถว)`
+                : 'ผลลัพธ์จากฐานข้อมูล'}
+            </span>
             <span className="font-mono text-[11.5px] tabular-nums text-ink-2">
               {resultTable.rows.length} แถว
             </span>

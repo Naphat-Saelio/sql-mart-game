@@ -61,11 +61,10 @@ export function buildCsvContent(records: GameSubmissionRecord[]): string {
     headers.map((h) => escapeCsvCell(h)).join(','),
     ...rows.map((row) => headers.map((h) => escapeCsvCell(row[h])).join(',')),
   ];
-  // Add UTF-8 BOM so Thai renders cleanly in Microsoft Excel
   return `\uFEFF${lines.join('\r\n')}`;
 }
 
-export function downloadCsv(records: GameSubmissionRecord[], filenamePrefix = 'sql-mart-scores'): void {
+export function downloadCsv(records: GameSubmissionRecord[], filenamePrefix = 'sql-cafe-scores'): void {
   const csv = buildCsvContent(records);
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
@@ -81,11 +80,12 @@ export function downloadCsv(records: GameSubmissionRecord[], filenamePrefix = 's
 
 export function downloadExcel(
   records: GameSubmissionRecord[],
-  filenamePrefix = 'sql-mart-research'
+  filenamePrefix = 'sql-cafe-research'
 ): void {
   const studentRows = buildStudentExportRows(records);
   const itemRows = computeItemAnalysis(records).map((item) => ({
     ข้อที่: item.questionId,
+    ระยะ: item.phaseLabel,
     หมวดหมู่: item.topicLabel,
     โจทย์: item.prompt,
     จำนวนผู้ทำ: item.attemptCount,

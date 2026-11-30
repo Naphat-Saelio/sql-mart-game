@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GameSubmissionRecord } from '../types/game';
 import { buildCsvContent, buildStudentExportRows } from './exportUtils';
-import { computeItemAnalysis, computeResearchStats } from './researchStats';
+import { computeItemAnalysis, computePhaseAnalysis, computeResearchStats } from './researchStats';
 
 const SAMPLE_RECORDS: GameSubmissionRecord[] = [
   {
@@ -11,7 +11,7 @@ const SAMPLE_RECORDS: GameSubmissionRecord[] = [
     student: {
       fullName: 'นายสมชาย ใจดี',
       studentId: '6701001',
-      className: 'ม.5/1',
+      className: 'ปวช.1/1',
       studentNumber: '1',
     },
     score: 8,
@@ -26,8 +26,20 @@ const SAMPLE_RECORDS: GameSubmissionRecord[] = [
       logs: [],
     },
     questionResults: [
-      { questionId: 1, topic: 'SELECT', submittedSql: 'SELECT * FROM categories;', isCorrect: true },
-      { questionId: 2, topic: 'SELECT', submittedSql: 'SELECT * FROM products;', isCorrect: false },
+      {
+        questionId: 1,
+        phase: 1,
+        topic: 'SELECT_WHERE',
+        submittedSql: 'SELECT * FROM categories;',
+        isCorrect: true,
+      },
+      {
+        questionId: 22,
+        phase: 2,
+        topic: 'UPDATE_DELETE',
+        submittedSql: 'UPDATE menus SET stock = 20;',
+        isCorrect: false,
+      },
     ],
   },
   {
@@ -37,7 +49,7 @@ const SAMPLE_RECORDS: GameSubmissionRecord[] = [
     student: {
       fullName: 'นางสาวนิดา รักไทย',
       studentId: '6701002',
-      className: 'ม.5/1',
+      className: 'ปวช.1/1',
       studentNumber: '2',
     },
     score: 10,
@@ -52,7 +64,13 @@ const SAMPLE_RECORDS: GameSubmissionRecord[] = [
       logs: [],
     },
     questionResults: [
-      { questionId: 1, topic: 'SELECT', submittedSql: 'SELECT * FROM categories;', isCorrect: true },
+      {
+        questionId: 1,
+        phase: 1,
+        topic: 'SELECT_WHERE',
+        submittedSql: 'SELECT * FROM categories;',
+        isCorrect: true,
+      },
     ],
   },
 ];
@@ -69,13 +87,18 @@ describe('researchStats & exportUtils', () => {
     expect(stats.flaggedCount).toBe(1);
   });
 
-  it('computes item analysis across all 30 questions', () => {
+  it('computes item and phase analysis across all 30 questions', () => {
     const items = computeItemAnalysis(SAMPLE_RECORDS);
     expect(items).toHaveLength(30);
     const q1 = items.find((i) => i.questionId === 1)!;
     expect(q1.attemptCount).toBe(2);
     expect(q1.correctCount).toBe(2);
     expect(q1.accuracyPercent).toBe(100);
+
+    const phases = computePhaseAnalysis(SAMPLE_RECORDS);
+    expect(phases).toHaveLength(3);
+    expect(phases[0].accuracyPercent).toBe(100);
+    expect(phases[1].accuracyPercent).toBe(0);
   });
 
   it('builds export rows and UTF-8 BOM CSV containing Thai fields', () => {

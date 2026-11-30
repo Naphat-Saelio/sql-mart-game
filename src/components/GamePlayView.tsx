@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Clock, LogOut, ShieldAlert, Volume2, VolumeX } from 'lucide-react';
-import { TOPIC_LABELS } from '../data/questions';
+import { TOPIC_LABELS, PHASE_LABELS } from '../data/questions';
 import { executeSelectQuery, gradeStudentQuery } from '../db/sqlEngine';
 import { useAntiCheat } from '../hooks/useAntiCheat';
 import { postSubmissionToAppsScript } from '../services/storageService';
@@ -10,6 +10,7 @@ import type {
   QueryResultTable,
   Question,
   QuestionAttemptResult,
+  SqlQueryKind,
   StudentProfile,
 } from '../types/game';
 import { formatDuration } from '../utils/questionPicker';
@@ -42,6 +43,10 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
   const [currentIndex, setCurrentIndex] = useState(0);
   const [sqlCode, setSqlCode] = useState('');
   const [resultTable, setResultTable] = useState<QueryResultTable | undefined>(undefined);
+  const [previewMeta, setPreviewMeta] = useState<{
+    queryKind?: SqlQueryKind;
+    modifiedRows?: number;
+  } | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | undefined>(undefined);
   const [feedback, setFeedback] = useState<{ isCorrect: boolean; message: string } | null>(null);
   const [showHint, setShowHint] = useState(false);
@@ -131,6 +136,7 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
             const grade = await gradeStudentQuery(sqlCodeRef.current, curQ);
             updatedResults.push({
               questionId: curQ.id,
+              phase: curQ.phase,
               topic: curQ.topic,
               submittedSql: sqlCodeRef.current,
               isCorrect: grade.isCorrect,
@@ -139,6 +145,7 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
           for (let i = updatedResults.length; i < questions.length; i++) {
             updatedResults.push({
               questionId: questions[i].id,
+              phase: questions[i].phase,
               topic: questions[i].topic,
               submittedSql: '',
               isCorrect: false,
@@ -155,6 +162,7 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
   const resetQuestionUiState = () => {
     setSqlCode('');
     setResultTable(undefined);
+    setPreviewMeta(null);
     setErrorMessage(undefined);
     setFeedback(null);
     setShowHint(false);
@@ -169,9 +177,11 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
     const res = await executeSelectQuery(sqlCode);
     if (!res.ok) {
       setResultTable(undefined);
+      setPreviewMeta(null);
       setErrorMessage(res.errorMessage);
       return;
     }
+    setPreviewMeta({ queryKind: res.queryKind, modifiedRows: res.modifiedRows });
     setResultTable(res.result);
   };
 
@@ -187,6 +197,7 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
         if (grade.studentResult) {
           setResultTable(grade.studentResult);
         }
+        setPreviewMeta({ queryKind: grade.queryKind, modifiedRows: grade.modifiedRows });
         setFeedback({ isCorrect: grade.isCorrect, message: grade.feedback });
         setPracticeAnsweredCurrent(true);
 
@@ -201,6 +212,7 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
             setStreak((s) => s + 1);
             resultsRef.current.push({
               questionId: currentQuestion.id,
+              phase: currentQuestion.phase,
               topic: currentQuestion.topic,
               submittedSql: sqlCode,
               isCorrect: true,
@@ -208,6 +220,7 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
           } else {
             resultsRef.current[existingIdx] = {
               questionId: currentQuestion.id,
+              phase: currentQuestion.phase,
               topic: currentQuestion.topic,
               submittedSql: sqlCode,
               isCorrect: true,
@@ -223,6 +236,7 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
           if (existingIdx === -1) {
             resultsRef.current.push({
               questionId: currentQuestion.id,
+              phase: currentQuestion.phase,
               topic: currentQuestion.topic,
               submittedSql: sqlCode,
               isCorrect: false,
@@ -232,6 +246,7 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
       } else {
         const entry: QuestionAttemptResult = {
           questionId: currentQuestion.id,
+          phase: currentQuestion.phase,
           topic: currentQuestion.topic,
           submittedSql: sqlCode,
           isCorrect: grade.isCorrect,
@@ -256,6 +271,7 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
     if (!resultsRef.current.some((r) => r.questionId === currentQuestion.id)) {
       resultsRef.current.push({
         questionId: currentQuestion.id,
+        phase: currentQuestion.phase,
         topic: currentQuestion.topic,
         submittedSql: sqlCode,
         isCorrect: false,
@@ -391,6 +407,8 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
               ภารกิจที่ {currentIndex + 1} จาก {questions.length}
             </span>
             <span className="text-ink-3">·</span>
+            <span>{PHASE_LABELS[currentQuestion.phase]}</span>
+            <span className="text-ink-3">·</span>
             <span>{TOPIC_LABELS[currentQuestion.topic]}</span>
             <span className="text-ink-3">·</span>
             <span
@@ -451,6 +469,7 @@ export const GamePlayView: React.FC<GamePlayViewProps> = ({
               canGoNextPractice={practiceAnsweredCurrent}
               isSubmitting={isSubmitting}
               resultTable={resultTable}
+              previewMeta={previewMeta}
               errorMessage={errorMessage}
               feedback={feedback}
               hintText={currentQuestion.hint}

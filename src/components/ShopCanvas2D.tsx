@@ -322,7 +322,7 @@ export const ShopCanvas2D: React.FC<ShopCanvas2DProps> = ({
       ctx.fillStyle = '#fef08a';
       ctx.font = 'bold 14px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
-      ctx.fillText('SQL MART 24H', 285, 22);
+      ctx.fillText('SQL CAFE 24H', 285, 22);
 
       const ownerBob =
         reaction === 'happy'
@@ -401,8 +401,8 @@ export const ShopCanvas2D: React.FC<ShopCanvas2DProps> = ({
     <div className="rounded-[12px] bg-surface shadow-card overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-inset border-b border-line">
         <span className="text-[12.5px] font-medium text-ink">
-          หน้าร้าน SQL Mart <span className="text-ink-3 mx-1">·</span>{' '}
-          <span className="text-ink-2">บทบาทเจ้าของร้าน</span>
+          เคาน์เตอร์ SQL Cafe <span className="text-ink-3 mx-1">·</span>{' '}
+          <span className="text-ink-2">บทบาทเจ้าของร้านคาเฟ่</span>
         </span>
         <div className="flex items-center gap-4 text-[12px] font-mono tabular-nums text-ink-2">
           <span>

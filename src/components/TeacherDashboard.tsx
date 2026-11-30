@@ -22,7 +22,12 @@ import {
 import type { GameMode, GameSubmissionRecord } from '../types/game';
 import { downloadCsv, downloadExcel } from '../utils/exportUtils';
 import { formatDuration } from '../utils/questionPicker';
-import { computeItemAnalysis, computeResearchStats, type ItemAnalysisRow } from '../utils/researchStats';
+import {
+  computeItemAnalysis,
+  computePhaseAnalysis,
+  computeResearchStats,
+  type ItemAnalysisRow,
+} from '../utils/researchStats';
 import { Button } from './ui/Button';
 import { RecordsTable, type RecordsColumn } from './ui/RecordsTable';
 
@@ -136,6 +141,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackToHome
 
   const summaryStats = useMemo(() => computeResearchStats(filteredRecords), [filteredRecords]);
   const itemAnalysis = useMemo(() => computeItemAnalysis(filteredRecords), [filteredRecords]);
+  const phaseAnalysis = useMemo(() => computePhaseAnalysis(filteredRecords), [filteredRecords]);
 
   const scoreColumns: RecordsColumn<GameSubmissionRecord>[] = [
     { key: 'studentId', header: 'รหัสนักศึกษา', mono: true, render: (r) => r.student.studentId },
@@ -523,6 +529,24 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackToHome
         </div>
 
         {/* Tables */}
+        {activeTab === 'items' && (
+          <div className="rounded-[12px] bg-surface shadow-card grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-line overflow-hidden">
+            {phaseAnalysis.map((p) => (
+              <div key={p.phase} className="p-4 flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-[12px] font-semibold text-ink">{p.phaseLabel}</p>
+                  <p className="text-[11.5px] text-ink-2 mt-0.5">
+                    ตอบถูก {p.correctCount} / {p.attemptCount} ครั้ง
+                  </p>
+                </div>
+                <span className="font-mono text-[18px] font-semibold tabular-nums text-green">
+                  {p.accuracyPercent}%
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+
         <div className="rounded-[12px] bg-surface shadow-card overflow-hidden">
           {activeTab === 'scores' ? (
             <RecordsTable
